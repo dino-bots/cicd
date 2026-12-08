@@ -16,7 +16,7 @@ from typing import Optional
 from cicd import gitops, health
 from cicd.gitops import GitError
 from cicd.manifest import Manifest, ManifestError, load_manifest
-from cicd.pm2 import Pm2, Pm2Error, plan_actions
+from cicd.pm2 import Pm2, Pm2Error, _clean_env, plan_actions
 
 OK_OUTCOMES = ("deployed", "noop")
 
@@ -173,7 +173,8 @@ def _rollback(m: Manifest, pm2: Pm2, prev: str, result: DeployResult,
 
 def deploy_rsync(m: Manifest, workspace: Path) -> DeployResult:
     script = workspace / "deploy" / "deploy_dinomini.sh"
-    r = subprocess.run([str(script)], cwd=workspace)
+    # Bỏ biến của runner: script có thể gọi `pm2 restart --update-env`.
+    r = subprocess.run([str(script)], cwd=workspace, env=_clean_env())
     outcome = "deployed" if r.returncode == 0 else "failed"
     return DeployResult(m.name, None, None, outcome, detail=f"{script.name} mã {r.returncode}")
 
