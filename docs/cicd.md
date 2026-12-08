@@ -82,7 +82,7 @@ cd ~/cicd && git pull -q && /opt/homebrew/bin/python3 -m cicd.pm2 status <tên-p
 
 1. Chọn cổng và tên pm2 theo `~/bots/AGENTS.md` (mục "Rules for New Projects"), ghi lại vào đó.
 2. Tạo repo trong org `dino-bots`, copy `templates/bot/` vào, sửa `deploy/dinomini.toml`.
-3. Nếu runner group `dinomini` tồn tại, thêm repo vào group. Không cần secret nào cho CI/CD.
+3. Không cần secret hay cài đặt runner nào: repo trong org tự dùng runner `DinoMini`.
 4. Lần đầu trên dinomini (một lần, tay):
    ```sh
    git clone https://github.com/dino-bots/<bot>.git ~/bots/<Bot>
@@ -91,25 +91,36 @@ cd ~/cicd && git pull -q && /opt/homebrew/bin/python3 -m cicd.pm2 status <tên-p
    ```
 5. Merge PR đầu tiên → deploy bật tiến trình (`enable = true`) và `pm2 save`.
 
-## 5. Runner `dinomini` (một lần, cho cả org)
+## 5. Runner `DinoMini` (một lần, cho cả org)
 
-Runner chạy dưới user `dino` như LaunchAgent: **chỉ hoạt động khi `dino` đã đăng nhập** (giống pm2).
+Hiện có **một** runner tự host cho cả org: tên `DinoMini`, nhãn `self-hosted, macOS, ARM64, dinomini`, group *Default*,
+cài ở `~/actions-runner` trên dinomini, chạy như LaunchAgent `actions.runner.dino-bots.DinoMini` dưới user `dino`.
+Job deploy chọn nó qua `runs-on: [self-hosted, macOS, ARM64, dinomini]`. Repo bot mới trong org dùng được ngay, không cần cài gì thêm.
 
-1. Org → Settings → Actions → Runner groups → tạo group `dinomini`, chỉ chọn các repo bot. Gói Free có thể không cho
-   tạo group thêm; khi đó dùng group *Default* (org chỉ chứa repo bot và `dinomini-infra`) và bỏ `--runnergroup` ở bước 3.
-2. Org → Settings → Actions → Runners → New runner (macOS, ARM64): lấy registration token.
-3. Trên dinomini:
+Runner **chỉ hoạt động khi `dino` đã đăng nhập** (giống pm2). dinomini bật FileVault nên không tự đăng nhập: sau khi
+khởi động lại phải đăng nhập `dino` thì runner và pm2 mới chạy; job deploy xếp hàng chờ tới lúc đó.
+
+Kiểm tra trên dinomini:
+
+```sh
+cd ~/actions-runner && ./svc.sh status
+```
+
+Cài lại từ đầu (chỉ khi mất runner):
+
+1. Org → Settings → Actions → Runners → New runner (macOS, ARM64): lấy registration token.
+   Gói Free không tạo được runner group riêng, nên dùng group *Default* (org chỉ chứa repo bot và `dinomini-infra`).
+2. Trên dinomini:
    ```sh
-   mkdir -p ~/actions-runners/dinomini && cd ~/actions-runners/dinomini
-   # tải và giải nén gói runner theo lệnh GitHub hiển thị ở bước 2
-   ./config.sh --url https://github.com/dino-bots --token <token> --name dinomini \
-     --labels dinomini --runnergroup dinomini --unattended
+   mkdir -p ~/actions-runner && cd ~/actions-runner
+   # tải và giải nén gói runner theo lệnh GitHub hiển thị ở bước 1
+   ./config.sh --url https://github.com/dino-bots --token <token> --name DinoMini --labels dinomini --unattended
    ./svc.sh install && ./svc.sh start
    ```
-4. Kiểm: runner "Idle" trong org settings; `launchctl list | grep actions.runner`.
+3. Kiểm: runner "Idle" trong org settings; `./svc.sh status` báo `Started`.
 
 > Runner tự host: ai có quyền ghi vào một repo bot đều có thể viết workflow `runs-on: dinomini` ở nhánh riêng và chạy
-> code trên dinomini. Chỉ cấp quyền ghi cho người tin cậy; runner group chỉ mở cho các repo bot.
+> code trên dinomini. Chỉ cấp quyền ghi cho người tin cậy, và không đưa repo lạ vào org.
 
 Runner group *Default* phải **tắt** "Allow public repositories" (mặc định đã tắt): repo `cicd` public không được
 chạy job trên dinomini.
