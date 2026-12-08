@@ -1,0 +1,40 @@
+# Reusable workflow: deploy một bot lên dinomini. Chỉ gọi khi push lên main (sau bot-ci xanh).
+# Không bao giờ in output của `pm2 jlist`/`pm2 describe` (chứa token).
+name: bot-deploy
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    # Chặn ở đây nữa, không chỉ ở ci.yml của bot: chỉ code đã merge vào main.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, macOS, ARM64, dinomini]
+    timeout-minutes: 30
+    concurrency:
+      group: deploy-${{ github.repository }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: bot
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: dino-bots/cicd
+          ref: main
+          path: infra
+          persist-credentials: false
+      - name: Deploy lên dinomini
+        working-directory: infra
+        env:
+          PATH: /opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin
+        run: >-
+          /opt/homebrew/bin/python3 -m cicd.deploy_bot
+          --manifest "$GITHUB_WORKSPACE/bot/deploy/dinomini.toml"
+          --workspace "$GITHUB_WORKSPACE/bot"
+          --sha "$GITHUB_SHA"

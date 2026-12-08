@@ -1,0 +1,56 @@
+# Reusable workflow: CI cho một repo bot. Chạy trên máy GitHub, không bao giờ trên dinomini.
+name: bot-ci
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  manifest:
+    runs-on: ubuntu-latest
+    outputs:
+      python: ${{ steps.m.outputs.python }}
+      ci_os: ${{ steps.m.outputs.ci_os }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: bot
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: dino-bots/cicd
+          ref: main
+          path: infra
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Chặn tệp riêng tư
+        working-directory: infra
+        run: python -m cicd.check_private_files ../bot
+      - name: Đọc tệp khai báo deploy/dinomini.toml
+        id: m
+        working-directory: infra
+        run: python -m cicd.manifest ../bot/deploy/dinomini.toml --github-output "$GITHUB_OUTPUT"
+
+  test:
+    needs: manifest
+    # Chặn lần nữa: chỉ macos-* hoặc ubuntu-latest, không bao giờ nhãn của runner dinomini.
+    runs-on: ${{ startsWith(needs.manifest.outputs.ci_os, 'macos-') && needs.manifest.outputs.ci_os || 'ubuntu-latest' }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ needs.manifest.outputs.python }}
+      - name: Cài thư viện
+        run: if [ -f requirements.txt ]; then python -m pip install -r requirements.txt; fi
+      - name: Biên dịch thử
+        run: python -m compileall -q -x '(^|/)(\.?venv|node_modules)/' .
+      - name: Unit tests
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: if [ -d tests ]; then python -m unittest discover -s tests -v; else echo "Chưa có tests/"; fi

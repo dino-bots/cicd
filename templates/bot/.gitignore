@@ -1,0 +1,18 @@
+# Secret và dữ liệu runtime: không bao giờ vào git
+.env
+.env.*
+!.env.example
+.local/
+.local-data/
+.secrets/
+*.session
+*.session-journal
+*.db
+*.sqlite3
+*.tar.gz
+venv/
+.venv/
+__pycache__/
+*.pyc
+*.log
+.DS_Store

@@ -1,0 +1,65 @@
+#!/usr/bin/env python3
+"""pm2 giả cho test. Trạng thái: $FAKE_PM2_STATE (JSON), nhật ký lệnh: $FAKE_PM2_CALLS."""
+import json
+import os
+import sys
+
+SECRET = "SECRET-TOKEN-XYZ"
+args = sys.argv[1:]
+state_file = os.environ["FAKE_PM2_STATE"]
+with open(os.environ["FAKE_PM2_CALLS"], "a") as fh:
+    fh.write(json.dumps(args) + "\n")
+with open(state_file) as fh:
+    state = json.load(fh)
+
+with open(os.environ["FAKE_PM2_CALLS"] + ".env", "a") as fh:
+    fh.write(json.dumps(sorted(os.environ)) + "\n")
+if args and os.environ.get("FAKE_PM2_HANG") == args[0]:
+    import time
+    time.sleep(30)
+if args and os.environ.get("FAKE_PM2_FAIL") == args[0]:
+    print(SECRET)
+    print(SECRET, file=sys.stderr)
+    sys.exit(1)
+
+
+def save_state():
+    with open(state_file, "w") as fh:
+        json.dump(state, fh)
+
+
+cmd = args[0] if args else ""
+if cmd == "jlist":
+    if os.environ.get("FAKE_PM2_JLIST_GARBAGE"):
+        print(SECRET + " not json")
+        sys.exit(0)
+    print(json.dumps([
+        {"name": n, "pm2_env": {"status": s["status"], "restart_time": s["restarts"],
+                                "pm_cwd": s.get("cwd", "/"), "args": ["--token", SECRET]}}
+        for n, s in state.items()
+    ]))
+elif cmd == "restart":
+    if args[1] not in state:
+        print("[PM2][ERROR] Process not found " + SECRET, file=sys.stderr)
+        sys.exit(1)
+    state[args[1]]["status"] = "online"
+    state[args[1]]["restarts"] += 1
+    save_state()
+elif cmd == "start" and "--name" in args:
+    name = args[args.index("--name") + 1]
+    cwd = args[args.index("--cwd") + 1] if "--cwd" in args else "/"
+    state[name] = {"status": "online", "restarts": 0, "cwd": cwd}
+    save_state()
+elif cmd == "start":
+    if args[1] not in state:
+        sys.exit(1)
+    state[args[1]]["status"] = "online"
+    state[args[1]]["restarts"] += 1
+    save_state()
+elif cmd == "stop":
+    state[args[1]]["status"] = "stopped"
+    save_state()
+elif cmd == "save":
+    pass
+else:
+    sys.exit(2)

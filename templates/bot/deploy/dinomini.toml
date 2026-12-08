@@ -1,0 +1,12 @@
+# Khai báo deploy lên dinomini — xem dinomini-infra/docs/cicd.md.
+name = "newbot"
+path = "~/bots/NEWBOT"           # thư mục chạy trên dinomini (phải là bản git clone của repo)
+python = "3.11"                  # phiên bản Python cho CI
+# ci_os = "macos-latest"         # bật nếu requirements chỉ cài được trên macOS
+install = "venv/bin/pip install -r requirements.txt"   # chỉ chạy khi requirements*.txt đổi
+
+[[process]]
+name = "newbot-web"              # tên pm2 mới, chưa có trong ~/bots/AGENTS.md
+enable = true                    # true = deploy được bật nếu đang tắt; false = chỉ restart khi đang chạy
+cmd = "venv/bin/python -m uvicorn app:app --host 127.0.0.1 --port 9003"
+health = "http://127.0.0.1:9003/health"
