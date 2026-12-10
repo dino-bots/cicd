@@ -76,6 +76,29 @@ class GitopsTest(unittest.TestCase):
         self.assertEqual((self.prod / "requirements.txt").read_text(), "a==1\n")
         self.assertEqual((self.prod / "data.db").read_text(), "runtime")
 
+    def test_changed_files_non_ascii_path_unquoted(self):
+        old = gitops.head(self.origin)
+        sha = commit(self.origin, {"web/ảnh 1.png": "x", 'web/a"b.js': "y"}, "unicode")
+        self.assertEqual(sorted(gitops.changed_files(self.origin, old, sha)),
+                         sorted(['web/a"b.js', "web/ảnh 1.png"]))
+
+    def test_changed_files_rename_lists_both_paths(self):
+        base = commit(self.origin, {"web/pages/old.js": "same content here\n" * 20}, "add")
+        from tests.helpers import git
+        (self.origin / "archive").mkdir()
+        git(self.origin, "mv", "web/pages/old.js", "archive/old.js")
+        git(self.origin, "commit", "-q", "-m", "move")
+        sha = gitops.head(self.origin)
+        self.assertEqual(sorted(gitops.changed_files(self.origin, base, sha)),
+                         ["archive/old.js", "web/pages/old.js"])
+
+    def test_deleted_files_non_ascii_path_unquoted(self):
+        base = commit(self.origin, {"cấu hình.json": "{}"}, "add")
+        from tests.helpers import git
+        git(self.origin, "rm", "-q", "--cached", "cấu hình.json")
+        git(self.origin, "commit", "-q", "-m", "untrack")
+        self.assertEqual(gitops.deleted_files(self.origin, base, gitops.head(self.origin)), ["cấu hình.json"])
+
 
 if __name__ == "__main__":
     unittest.main()

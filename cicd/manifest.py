@@ -113,6 +113,10 @@ def load_manifest(file: Path, home: Optional[Path] = None) -> Manifest:
         if (not isinstance(install_when, list) or not install_when
                 or not all(isinstance(x, str) and x.strip() for x in install_when)):
             raise ManifestError("'install_when' phải là danh sách mẫu đường dẫn không rỗng")
+        for pat in install_when:
+            if pat != pat.strip() or pat.startswith(("/", "./")) or pat.endswith("/"):
+                raise ManifestError(f"'install_when': mẫu '{pat}' không bao giờ khớp — dùng đường dẫn trong repo, "
+                                    "vd 'web/*' (không '/' hay './' đầu, không '/' cuối, không khoảng trắng thừa)")
     return Manifest(
         name=name,
         path=path,
