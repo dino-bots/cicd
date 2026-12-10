@@ -52,7 +52,11 @@ def _marker(path: Path) -> Path:
     return path / ".git" / "dinomini-deploy-pending"
 
 
-def _requirements_changed(files: list[str]) -> bool:
+def _install_needed(m: Manifest, files: list[str]) -> bool:
+    if not m.install:
+        return False
+    if m.install_when:
+        return any(fnmatch(f, pat) for f in files for pat in m.install_when)
     return any(fnmatch(PurePosixPath(f).name, "requirements*.txt") for f in files)
 
 
@@ -118,8 +122,7 @@ def deploy_git(m: Manifest, workspace: Path, sha: str, pm2: Pm2,
     result = DeployResult(m.name, prev, sha, "deployed")
     by_name = {p.name: p for p in m.processes}
     try:
-        reqs_changed = bool(m.install) and _requirements_changed(gitops.changed_files(m.path, prev, sha))
-        if reqs_changed:
+        if _install_needed(m, gitops.changed_files(m.path, prev, sha)):
             _install(m)
         for name in plan["restart"]:
             # đọc lại ngay trước khi restart: tiến trình bị tắt tay trong lúc deploy thì để yên
@@ -155,7 +158,7 @@ def _rollback(m: Manifest, pm2: Pm2, prev: str, result: DeployResult,
     try:
         changed = gitops.changed_files(m.path, prev, gitops.head(m.path))
         gitops.reset_keep(m.path, prev)
-        if m.install and _requirements_changed(changed):
+        if _install_needed(m, changed):
             _install(m)
         for name in result.restarted:  # chỉ tiến trình đã thật sự restart với code mới
             pm2.restart(name)

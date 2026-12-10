@@ -27,6 +27,7 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(m.python, "3.11")
         self.assertEqual(m.ci_os, "ubuntu-latest")
         self.assertIsNone(m.install)
+        self.assertEqual(m.install_when, ())
         self.assertEqual(m.processes, ())
         self.assertEqual(m.path, (self.home / "bots/X").resolve())
 
@@ -43,6 +44,13 @@ class ManifestTest(unittest.TestCase):
         self.assertTrue(m.processes[1].enable)
         self.assertEqual(m.processes[1].cmd, "venv/bin/python b.py")
 
+    def test_install_when_parsed(self):
+        m = load_manifest(self.write(
+            'name = "x"\npath = "~/bots/X"\ninstall = "make"\n'
+            'install_when = ["bridge/requirements.txt", "web/*"]\n'
+        ), home=self.home)
+        self.assertEqual(m.install_when, ("bridge/requirements.txt", "web/*"))
+
     def test_rejects(self):
         base = 'name = "x"\npath = "~/bots/X"\n'
         bad = {
@@ -58,6 +66,10 @@ class ManifestTest(unittest.TestCase):
             "unknown key": 'nme = "x"\nname = "x"\npath = "~/bots/X"\n',
             "unknown process key": base + '[[process]]\nname = "a"\nenabled = true\n',
             "ci_os macos": base + 'ci_os = "macos"\n',
+            "install_when without install": base + 'install_when = ["web/*"]\n',
+            "install_when not list": base + 'install = "make"\ninstall_when = "web/*"\n',
+            "install_when empty list": base + 'install = "make"\ninstall_when = []\n',
+            "install_when empty pattern": base + 'install = "make"\ninstall_when = [""]\n',
             "ci_os self-hosted": base + 'ci_os = "self-hosted"\n',
             "ci_os dinomini": base + 'ci_os = "dinomini"\n',
             "ci_os ARM64": base + 'ci_os = "ARM64"\n',

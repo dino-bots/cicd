@@ -28,9 +28,10 @@ class DeployGitTest(unittest.TestCase):
         self.addCleanup(self.fake.restore)
         return Pm2(bin=self.fake.bin)
 
-    def manifest(self, *processes, install=None):
+    def manifest(self, *processes, install=None, install_when=()):
         return Manifest(name="bot", path=self.prod, mode="git", python="3.11",
-                        ci_os="ubuntu-latest", install=install, processes=tuple(processes))
+                        ci_os="ubuntu-latest", install=install, processes=tuple(processes),
+                        install_when=install_when)
 
     def url(self, codes):
         url, stop = health_server(codes)
@@ -95,6 +96,31 @@ class DeployGitTest(unittest.TestCase):
         r = deploy_git(m, self.origin, self.new_commit({"requirements.txt": "a==2\n"}), pm2, FAST)
         self.assertEqual(r.outcome, "deployed", r.detail)
         self.assertTrue((self.prod / "installed.marker").exists())
+
+    def test_install_when_patterns_replace_default(self):
+        pm2 = self.pm2({})
+        m = self.manifest(install="touch installed.marker", install_when=("web/*", "bridge/requirements.txt"))
+        deploy_git(m, self.origin, self.new_commit({"requirements.txt": "a==2\n"}), pm2, FAST)
+        self.assertFalse((self.prod / "installed.marker").exists())
+        r = deploy_git(m, self.origin, self.new_commit({"web/src/app.js": "v2\n"}), pm2, FAST)
+        self.assertEqual(r.outcome, "deployed", r.detail)
+        self.assertTrue((self.prod / "installed.marker").exists())
+        (self.prod / "installed.marker").unlink()
+        deploy_git(m, self.origin, self.new_commit({"bridge/requirements.txt": "b==1\n"}), pm2, FAST)
+        self.assertTrue((self.prod / "installed.marker").exists())
+
+    def test_install_when_failure_rolls_back_and_reinstalls_old(self):
+        pm2 = self.pm2(proc("a"))
+        commit(self.origin, {"web/v.txt": "1\n"}, "web v1")
+        deploy_git(self.manifest(Process("a")), self.origin, gitops.head(self.origin), pm2, FAST)
+        prev = gitops.head(self.prod)
+        # bản mới build lỗi; khi quay về, lệnh cài chạy lại với bản cũ (ghi lại nội dung đã build)
+        m = self.manifest(Process("a"), install="grep -q 1 web/v.txt && cat web/v.txt >> built.log",
+                          install_when=("web/*",))
+        r = deploy_git(m, self.origin, self.new_commit({"web/v.txt": "2\n"}), pm2, FAST)
+        self.assertEqual(r.outcome, "rolled_back", r.detail)
+        self.assertEqual(gitops.head(self.prod), prev)
+        self.assertEqual((self.prod / "built.log").read_text(), "1\n")
 
     def test_install_failure_rolls_back(self):
         pm2 = self.pm2(proc("a"))

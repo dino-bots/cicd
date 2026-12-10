@@ -34,7 +34,7 @@ Theo thứ tự, dừng ngay khi có vấn đề:
    Tệp mà commit gỡ khỏi git và đưa vào `.gitignore` (vd `git rm --cached config.json`) được giữ lại trên máy.
    Trước khi đổi code, deploy ghi dấu `.git/dinomini-deploy-pending`; job bị hủy giữa chừng thì lần chạy sau
    (kể cả "Re-run") làm tiếp hoặc quay về, không báo `noop` giả.
-4. `requirements*.txt` đổi → chạy lệnh `install`.
+4. `requirements*.txt` (hoặc tệp khớp `install_when`) đổi → chạy lệnh `install`.
 5. Tiến trình pm2 trong tệp khai báo:
    - đang **online** (đọc lại ngay trước khi restart) → `pm2 restart` — giữ nguyên môi trường đã đăng ký
      của tiến trình; đổi `.env` thì tự chạy `pm2 restart <tên> --update-env` trên dinomini;
@@ -69,7 +69,8 @@ cd ~/cicd && git pull -q && /opt/homebrew/bin/python3 -m cicd.pm2 status <tên-p
 | `mode` | `git` (mặc định) hoặc `rsync` (chạy `deploy/deploy_dinomini.sh` của bot — cho bot đã có script deploy riêng) |
 | `python` | phiên bản Python cho CI (mặc định `3.11`) |
 | `ci_os` | máy CI (mặc định `ubuntu-latest`; `macos-latest` nếu thư viện chỉ cài được trên macOS — tốn phút gấp 10) |
-| `install` | lệnh cài thư viện, chạy trong `path` khi `requirements*.txt` đổi |
+| `install` | lệnh cài thư viện, chạy trong `path` khi `requirements*.txt` đổi (hoặc khi tệp khớp `install_when` đổi) |
+| `install_when` | danh sách mẫu đường dẫn trong repo, thay cho mặc định `requirements*.txt` — vd `["bridge/requirements.txt", "web/*"]` (`*` khớp cả thư mục con) để build lại giao diện khi `web/` đổi |
 | `[[process]] name` | tên pm2 |
 | `[[process]] enable` | `true` = deploy được bật nếu đang tắt |
 | `[[process]] cmd` | lệnh chạy (qua `bash -c`, cwd = `path`) — chỉ cần khi tiến trình chưa có trong pm2 |
