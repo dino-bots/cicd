@@ -4,6 +4,7 @@ path = "~/bots/NEWBOT"           # thư mục chạy trên dinomini (phải là 
 python = "3.11"                  # phiên bản Python cho CI
 # ci_os = "macos-latest"         # bật nếu requirements chỉ cài được trên macOS
 install = "venv/bin/pip install -r requirements.txt"   # chỉ chạy khi requirements*.txt đổi
+# install_when = ["requirements.txt", "web/*"]       # đổi điều kiện chạy install (vd build lại web)
 
 [[process]]
 name = "newbot-web"              # tên pm2 mới, chưa có trong ~/bots/AGENTS.md

@@ -53,8 +53,14 @@ def is_ancestor(path: Path, older: str, newer: str) -> bool:
     return r.returncode == 0
 
 
+def _diff_names(path: Path, old: str, new: str, *extra: str) -> list[str]:
+    # -z: tên không bị git đặt trong ngoặc kép/escape (tiếng Việt, dấu "); --no-renames: đổi tên liệt kê cả đường cũ.
+    out = _git(path, "diff", "--name-only", "-z", "--no-renames", *extra, old, new, strip=False)
+    return [f for f in out.split("\0") if f]
+
+
 def deleted_files(path: Path, old: str, new: str) -> list[str]:
-    return [f for f in _git(path, "diff", "--name-only", "--diff-filter=D", old, new).splitlines() if f]
+    return _diff_names(path, old, new, "--diff-filter=D")
 
 
 def is_ignored(path: Path, file: str) -> bool:
@@ -64,7 +70,7 @@ def is_ignored(path: Path, file: str) -> bool:
 
 
 def changed_files(path: Path, old: str, new: str) -> list[str]:
-    return [f for f in _git(path, "diff", "--name-only", old, new).splitlines() if f]
+    return _diff_names(path, old, new)
 
 
 def reset_keep(path: Path, sha: str) -> None:

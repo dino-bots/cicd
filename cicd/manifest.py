@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Optional
 
 MODES = ("git", "rsync")
-TOP_KEYS = {"name", "path", "mode", "python", "ci_os", "install", "process"}
+TOP_KEYS = {"name", "path", "mode", "python", "ci_os", "install", "install_when", "process"}
 PROCESS_KEYS = {"name", "enable", "health", "cmd"}
 PROCESS_NAME = re.compile(r"[A-Za-z][A-Za-z0-9._-]*")
 # Chỉ máy GitHub-hosted: nhãn tự host (self-hosted, dinomini, macOS…) sẽ chạy code PR trên production.
@@ -39,6 +39,8 @@ class Manifest:
     ci_os: str
     install: Optional[str]
     processes: tuple[Process, ...]
+    # Mẫu fnmatch so với đường dẫn trong repo ("web/*" khớp mọi tệp dưới web/). Rỗng = mặc định requirements*.txt.
+    install_when: tuple[str, ...] = ()
 
 
 def _str(data: dict, key: str, where: str, required: bool = False) -> Optional[str]:
@@ -103,14 +105,27 @@ def load_manifest(file: Path, home: Optional[Path] = None) -> Manifest:
     ci_os = _str(data, "ci_os", "gốc") or "ubuntu-latest"
     if not CI_OS.fullmatch(ci_os):
         raise ManifestError(f"'ci_os' = '{ci_os}' không phải máy GitHub-hosted (vd ubuntu-latest, macos-15)")
+    install = _str(data, "install", "gốc")
+    install_when = data.get("install_when")
+    if install_when is not None:
+        if install is None:
+            raise ManifestError("'install_when' cần có 'install'")
+        if (not isinstance(install_when, list) or not install_when
+                or not all(isinstance(x, str) and x.strip() for x in install_when)):
+            raise ManifestError("'install_when' phải là danh sách mẫu đường dẫn không rỗng")
+        for pat in install_when:
+            if pat != pat.strip() or pat.startswith(("/", "./")) or pat.endswith("/"):
+                raise ManifestError(f"'install_when': mẫu '{pat}' không bao giờ khớp — dùng đường dẫn trong repo, "
+                                    "vd 'web/*' (không '/' hay './' đầu, không '/' cuối, không khoảng trắng thừa)")
     return Manifest(
         name=name,
         path=path,
         mode=mode,
         python=_str(data, "python", "gốc") or "3.11",
         ci_os=ci_os,
-        install=_str(data, "install", "gốc"),
+        install=install,
         processes=processes,
+        install_when=tuple(install_when or ()),
     )
 
 
